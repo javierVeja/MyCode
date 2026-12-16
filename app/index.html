@@ -348,19 +348,26 @@
             z-index: 10;
         }
 
-        .modal-bg.open {
-            display: flex;
+            .modal-bg.open {
+                display: flex;
+                overscroll-behavior: contain;
         }
 
         .modal {
-            width: min(520px, 100%);
-            background: var(--card);
-            backdrop-filter: blur(20px);
-            border: 1px solid var(--line);
-            border-radius: 24px;
-            padding: 20px;
-            max-height: 92vh;
-            overflow: auto;
+                width: min(520px, 100%);
+                background: var(--card);
+                backdrop-filter: blur(20px);
+                border: 1px solid var(--line);
+                border-radius: 24px;
+                padding: 20px;
+
+                max-height: 90vh;
+                max-height: 90dvh;
+
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y;
         }
 
         .quick {
@@ -948,9 +955,12 @@
         }
         
         function openFood(m) {
-           if (m) $("meal").value = m;
-           $("foodModal").classList.add("open");
+            if (m) $("meal").value = m;
+
+            document.body.style.overflow = "hidden";
+            $("foodModal").classList.add("open");
         }
+        
         function quick(n, c, p, ca, f) {
            $("foodName").value = n;
            $("foodCalories").value = c;
@@ -1125,10 +1135,15 @@
            d.setDate(d.getDate() + x);
            $("date").value = keyOf(d);
            render();
-        }
+            
         function closeM(id) {
            $(id).classList.remove("open");
+
+           if (!document.querySelector(".modal-bg.open")) {
+                document.body.style.overflow = "";
+            }
         }
+
         function outside(e, id) {
            if (e.target.id === id) closeM(id);
         }
