@@ -11,7 +11,7 @@
   const style = document.createElement('style');
   style.textContent = `.ft-saved{border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}.ft-tabs{display:flex;flex-wrap:wrap;gap:6px}.ft-tabs button{padding:8px 10px}.ft-saved-item{display:flex;align-items:center;gap:6px;margin-top:7px}.ft-saved-item>button:first-child{flex:1;min-width:0;text-align:left;background:var(--bg);color:var(--text);border:1px solid var(--line)}.ft-saved-item small{display:block;color:var(--muted)}.ft-password-toggle{margin:8px 0;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--text)}`;
   document.head.append(style);
-  let tab = 'recent', favorites = [], loadedUser = null;
+  let tab = null, favorites = [], loadedUser = null;
   const note = s => $('ftSavedStatus').textContent = s;
   const user = () => typeof currentUser !== 'undefined' ? currentUser : null;
   const current = () => ({name:$('foodName').value.trim(),calories:Number($('foodCalories').value)||0,protein:Number($('foodProtein').value)||0,carbs:Number($('foodCarbs').value)||0,fat:Number($('foodFat').value)||0});
@@ -31,6 +31,15 @@
     return items.slice(0,20);
   }
   function render() {
+     if (!tab) {
+    $("ftSavedList").replaceChildren();
+    $("ftSavedList").style.display = "none";
+    $("ftSavedStatus").style.display = "none";
+    return;
+}
+
+$("ftSavedList").style.display = "";
+$("ftSavedStatus").style.display = "";
     const list=$('ftSavedList');list.replaceChildren();
     const items=tab==='recent'?recent():favorites;
     note(items.length?'Tap a food to fill the form.':'No '+tab+' foods yet.');
@@ -70,8 +79,20 @@
     if(result.error)return note(result.error.message);
     favorites=favorites.filter(f=>f.id!==food.id);render();
   }
-  $('ftRecentTab').addEventListener('click',()=>{tab='recent';render();});
-  $('ftFavoritesTab').addEventListener('click',async()=>{tab='favorites';render();await loadFavorites();});
+  $('ftRecentTab').addEventListener('click', () => {
+    tab = tab === 'recent' ? null : 'recent';
+    render();
+});
+
+$('ftFavoritesTab').addEventListener('click', async () => {
+    tab = tab === 'favorites' ? null : 'favorites';
+
+    if (tab === 'favorites') {
+        await loadFavorites();
+    }
+
+    render();
+});
   $('ftSaveFavorite').addEventListener('click',saveFavorite);
   new MutationObserver(()=>{if(modal.classList.contains('open')){render();if(tab==='favorites')loadFavorites();}}).observe(modal,{attributes:true,attributeFilter:['class']});
   // Password toggle uses a label so the user can reveal and re-hide it.
