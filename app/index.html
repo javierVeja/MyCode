@@ -437,6 +437,22 @@
         #aiFoodChoices{display:grid;gap:7px;margin:10px 0}
         #aiFoodChoices button{width:100%;text-align:left;white-space:normal;background:var(--card);color:var(--text);border:1px solid var(--line)}
         #aiFoodChoices button:focus-visible{outline:2px solid var(--blue)}
+        
+        #meals .meal{padding:22px 0;border-top:1px solid var(--line)}
+        #meals .meal:first-child{border-top:0;padding-top:12px}
+        #meals .meal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+        #meals .meal-head>div:first-child{min-width:110px;flex:1 1 120px}
+        #meals .meal-head h3{font-size:19px;letter-spacing:-.3px;margin:0 0 3px}
+        #meals .meal-head .muted{font-size:13px}
+        #meals .meal-head button{font-size:12px;padding:8px 10px;border-radius:11px;white-space:nowrap}
+        #meals .food{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid #80808022}
+        #meals .food>div:first-child{min-width:0;overflow-wrap:anywhere}
+        #meals .food strong{font-size:15px;line-height:1.4;font-weight:650}
+        #meals .food small{display:block;font-size:12px;line-height:1.5;margin-top:4px}
+        #meals .food .cals{grid-column:1;grid-row:2;font-size:12px;color:var(--muted)}
+        #meals .food button.secondary{grid-column:2;grid-row:1;justify-self:end;padding:8px 12px;font-size:13px;border-radius:10px}
+        #meals .food button.remove{grid-column:2;grid-row:2;justify-self:end;min-width:34px;min-height:34px;padding:5px;border-radius:10px;font-size:19px;background:color-mix(in srgb,var(--red) 9%,transparent)}
+        @media(max-width:480px){#meals .food .cals{display:block}#meals .meal-head{gap:8px}#meals .meal-head>div:first-child{flex-basis:100%}#meals .meal-head button{flex:1 1 auto}}
     </style>
 </head>
 
