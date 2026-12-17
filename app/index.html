@@ -104,7 +104,7 @@
             color: var(--muted);
         }
 
-        #accountDropdown:not([hidden]) {display:block;position:absolute;right:0;top:100%;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--shadow)}
+        #accountDropdown:not([hidden]){display:block;position:absolute;right:0;top:100%;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--shadow)}
         .tools {position:relative;
             display: flex;
             gap: 8px;
@@ -422,6 +422,13 @@
                 flex-direction: column;
             }
         }
+        [hidden]{display:none!important}
+        .bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);z-index:8}
+        .bottom-nav button{flex:1;max-width:240px;background:transparent;color:var(--muted)}
+        .bottom-nav button.active{background:var(--glow);color:var(--blue)}
+        #accountView{max-width:640px;margin:20px auto 0}
+        #accountView>.card{margin-top:16px}
+        .meal-head{flex-wrap:wrap}
     </style>
 </head>
 
@@ -433,9 +440,10 @@
                 <p class="muted" id="hello">Nutrition, weight, activity and weekly trends</p>
             </div>
             <div class="tools">
-                <div class="chip muted"><span class="dot" id="dot"></span><span id="sync">Local only</span></div><button class="secondary" id="accountButton" onclick="openAccount()" aria-haspopup="true" aria-expanded="false">&nbsp;Sign in&nbsp;</button><div id="accountDropdown" hidden><button class="secondary" type="button" onclick="signOut()">Sign out</button></div> <button class="secondary" onclick="theme()">Theme</button>
+                <div class="chip muted"><span class="dot" id="dot"></span><span id="sync">Local only</span></div><button class="secondary" id="accountButton" onclick="openAccount()" aria-expanded="false">&nbsp;Sign in&nbsp;</button><div id="accountDropdown" hidden><button class="secondary" type="button" onclick="signOut()">Sign out</button></div> <button class="secondary" onclick="theme()">Theme</button>
             </div>
         </div>
+        <div id="homeView">
         <div class="datebar"><button class="secondary" onclick="shift(-1)">&lsaquo;</button>&nbsp;<input id="date" type="date" onchange="render()"> <button class="secondary" onclick="shift(1)">&rsaquo;</button> <button class="secondary" onclick="$('date').value=today();render()">&nbsp;Today&nbsp;</button></div>
         <section class="grid" id="summary"><br></section>
         <section class="card" style="margin-top: 18px;">
@@ -473,10 +481,7 @@
                     <div class="big"><span id="weightNow">--</span> lb</div>
                     <div id="weightHistory" class="history"><br></div>
                 </section>
-                <section class="card fields">
-                    <h2>Daily goals</h2><label>Calories</label><input id="gCalories" type="number"> <label>Protein (g)</label><input id="gProtein" type="number"> <label>Carbs (g)</label><input id="gCarbs" type="number"> <label>Fat (g)</label><input id="gFat" type="number"> <label>Steps</label><input id="gSteps" type="number"> <label>Base metabolism (cal/day)</label><input id="gBmr" type="number">
-                    <div class="buttons"><button class="primary" onclick="saveGoals()">Save</button><button class="secondary" onclick="exportCSV()">&nbsp;Export CSV</button><button class="danger" onclick="resetApp()">Reset</button></div>
-                </section>
+
             </aside>
         </div>
         <section class="charts">
@@ -511,7 +516,16 @@
                 <div class="chart"><canvas id="proChart"><br></canvas></div>
             </div>
         </section>
+        </div>
+        <div id="accountView" hidden>
+          <section class="card"><h2>My Account</h2><p class="muted" id="accountPageStatus">Not signed in</p><div class="buttons"><button class="secondary" type="button" id="accountPageButton" onclick="openAccount()">Sign in</button><button class="secondary" type="button" id="accountPageSignOut" onclick="signOut()" hidden>Sign out</button></div></section>
+                <section class="card fields">
+                    <h2>Daily goals</h2><label>Calories</label><input id="gCalories" type="number"> <label>Protein (g)</label><input id="gProtein" type="number"> <label>Carbs (g)</label><input id="gCarbs" type="number"> <label>Fat (g)</label><input id="gFat" type="number"> <label>Steps</label><input id="gSteps" type="number"> <label>Base metabolism (cal/day)</label><input id="gBmr" type="number">
+                    <div class="buttons"><button class="primary" onclick="saveGoals()">Save</button><button class="secondary" onclick="exportCSV()">&nbsp;Export CSV</button><button class="danger" onclick="resetApp()">Reset</button></div>
+                </section>
+        </div>
     </div>
+    <nav class="bottom-nav" aria-label="Main navigation"><button type="button" id="navHome" class="active" aria-current="page" onclick="showTab('home')">⌂ Home</button><button type="button" id="navAccount" onclick="showTab('account')">◯ Account</button></nav>
     <div id="foodModal" class="modal-bg" onclick="outside(event,'foodModal')">
         <div class="modal fields">
             <h2 id="foodModalTitle">Add food</h2><label>Meal</label><select id="meal">&nbsp;<option>Breakfast</option>
@@ -542,11 +556,7 @@
             <div class="buttons"><button class="primary" onclick="signIn()">&nbsp;Sign in&nbsp;</button> <button class="secondary" onclick="createAccount()">&nbsp;Create account&nbsp;</button> <button class="secondary" type="button" onclick="forgotPassword()">Forgot password?</button> <button class="secondary" id="signOutButton" onclick="signOut()" style="display:none;">&nbsp;Sign out&nbsp;</button> <button class="secondary" onclick="closeM('accountModal')">&nbsp;Close&nbsp;</button></div>
         </div>
     </div>
-    <div id="resetPasswordModal" class="modal-bg" onclick="outside(event,'resetPasswordModal')">
-        <div class="modal fields"><h2>Set a new password</h2><p class="note">Choose a new password for your FitTrack account.</p>
-        <label for="newPassword">New password</label><input id="newPassword" type="password" minlength="6" autocomplete="new-password">
-        <div class="buttons"><button class="primary" type="button" onclick="updateRecoveredPassword()">Update password</button><button class="secondary" type="button" onclick="closeM('resetPasswordModal')">Close</button></div></div>
-    </div>
+    <div id="resetPasswordModal" class="modal-bg" onclick="outside(event,'resetPasswordModal')"><div class="modal fields"><h2>Set a new password</h2><label>New password</label><input id="newPassword" type="password" autocomplete="new-password"><div class="buttons"><button class="primary" onclick="updateRecoveredPassword()">Update password</button><button class="secondary" onclick="closeM('resetPasswordModal')">Close</button></div></div></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const SUPABASE_URL = "https://jivmgdowkdycqevlwbpa.supabase.co";
@@ -580,8 +590,7 @@
         let data = norm(readLocal());
         let currentUser = null;
         let accountLoading = false;
-        let editingFoodId = null;
-        let recoveringPassword = false;
+        let editingFoodId = null, recoveringPassword = false;
         function readLocal() {
            try {
               return JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -869,7 +878,7 @@
            $("meals").innerHTML = MEALS.map((m) => {
               const fs = log().foods.filter((f) => f.meal === m),
                  c = fs.reduce((s, f) => s + num(f.calories), 0);
-              return `<div class="meal"><div class="meal-head"><div><h3 style="margin:0">${m}</h3><span class="muted">${Math.round(c)} calories</span></div><button class="secondary" onclick="openFood('${m}')">+ Add</button><button class="secondary" onclick="copyYesterdayMeal('${m}')">Copy yesterday</button></div>${fs.length ? fs.map((f) => `<div class="food"><div><strong>${esc(f.name)}</strong><br><small>P ${f.protein}g · C ${f.carbs}g · F ${f.fat}g</small></div><span class="cals">${f.calories} cal</span><button class="secondary" onclick="editFood('${f.id}')" aria-label="Edit food">Edit</button><button class="remove" onclick="removeFood('${f.id}')" aria-label="Remove">×</button></div>`).join("") : '<p class="muted">No food logged.</p>'}</div>`;
+              return `<div class="meal"><div class="meal-head"><div><h3 style="margin:0">${m}</h3><span class="muted">${Math.round(c)} calories</span></div><button class="secondary" onclick="openFood('${m}')">+ Add</button><button class="secondary" onclick="copyYesterdayMeal('${m}')">Copy yesterday</button></div>${fs.length ? fs.map((f) => `<div class="food"><div><strong>${esc(f.name)}</strong><br><small>P ${f.protein}g · C ${f.carbs}g · F ${f.fat}g</small></div><span class="cals">${f.calories} cal</span><button class="secondary" onclick="editFood('${f.id}')">Edit</button><button class="remove" onclick="removeFood('${f.id}')" aria-label="Remove">×</button></div>`).join("") : '<p class="muted">No food logged.</p>'}</div>`;
            }).join("");
            renderWeight();
            renderActivity(t.calories);
@@ -960,10 +969,10 @@
         
         function openFood(m) {
            editingFoodId = null;
-           $("foodModalTitle").textContent = "Add food";
-           $("foodSaveButton").textContent = "Add";
+           $("foodModalTitle").textContent="Add food";
+           $("foodSaveButton").textContent="Add";
+           document.body.style.overflow="hidden";
            if (m) $("meal").value = m;
-           document.body.style.overflow = "hidden";
            $("foodModal").classList.add("open");
         }
         function quick(n, c, p, ca, f) {
@@ -986,21 +995,11 @@
               fat: num($("foodFat").value),
            };
            if (editingFoodId) {
-              const index = log().foods.findIndex(f => String(f.id) === String(editingFoodId));
-              if (index < 0) return alert("This food entry no longer exists.");
-              food.id = editingFoodId;
-              if (currentUser) {
-                 const result = await sb.from("food_entries").update({
-                    meal: food.meal, food_name: food.name, calories: food.calories,
-                    protein: food.protein, carbs: food.carbs, fat: food.fat
-                 }).eq("id", food.id).eq("user_id", currentUser.id).select("id");
-                 if (result.error || !result.data?.length) return alert("Could not save the edit to Supabase. Try again.");
-              }
-              log().foods[index] = food;
-              editingFoodId = null;
-              closeM("foodModal");
-              render();
-              return;
+              const i=log().foods.findIndex(f=>String(f.id)===String(editingFoodId));
+              if(i<0)return alert("Food entry not found.");
+              food.id=editingFoodId;
+              if(currentUser){const r=await sb.from("food_entries").update({meal:food.meal,food_name:food.name,calories:food.calories,protein:food.protein,carbs:food.carbs,fat:food.fat}).eq("id",food.id).eq("user_id",currentUser.id).select("id");if(r.error||!r.data?.length)return alert("Cloud update failed. Try again.");}
+              log().foods[i]=food;closeM("foodModal");render();return;
            }
            log().foods.push(food);
            [
@@ -1018,32 +1017,20 @@
               carbs: food.carbs, fat: food.fat,
            }));
         }
-        function editFood(id) {
-           const food = log().foods.find(f => String(f.id) === String(id));
-           if (!food) return;
-           openFood(food.meal);
-           editingFoodId = food.id;
-           $("foodModalTitle").textContent = "Edit food";
-           $("foodSaveButton").textContent = "Save changes";
-           $("meal").value = food.meal;
-           for (const [field,value] of [["foodName",food.name],["foodCalories",food.calories],["foodProtein",food.protein],["foodCarbs",food.carbs],["foodFat",food.fat]]) $(field).value = value;
+        function editFood(id){
+           const f=log().foods.find(f=>String(f.id)===String(id));if(!f)return;
+           openFood(f.meal);editingFoodId=f.id;
+           $("foodModalTitle").textContent="Edit food";$("foodSaveButton").textContent="Save changes";
+           for(const [id,v] of [["foodName",f.name],["foodCalories",f.calories],["foodProtein",f.protein],["foodCarbs",f.carbs],["foodFat",f.fat]])$(id).value=v;
         }
-        async function copyYesterdayMeal(meal) {
-           const previous = new Date(D() + "T12:00:00");
-           previous.setDate(previous.getDate() - 1);
-           const sourceDate = keyOf(previous);
-           const foods = (data.logs[sourceDate]?.foods || []).filter(f => f.meal === meal);
-           if (!foods.length) return alert("No " + meal.toLowerCase() + " foods logged on " + sourceDate + ".");
-           if (!confirm("Copy " + foods.length + " " + meal.toLowerCase() + " item(s) from " + sourceDate + " to " + D() + "?")) return;
-           const copied = foods.map(f => ({...f, id: crypto.randomUUID()}));
-           if (currentUser) {
-              const rows = copied.map(f => ({id:f.id,user_id:currentUser.id,entry_date:D(),meal:f.meal,food_name:f.name,calories:num(f.calories),protein:num(f.protein),carbs:num(f.carbs),fat:num(f.fat)}));
-              const result = await sb.from("food_entries").insert(rows);
-              if (result.error) return alert("Copy failed in Supabase: " + result.error.message);
-           }
-           log().foods.push(...copied);
-           render();
-           status(Boolean(currentUser), foods.length + " food(s) copied");
+        async function copyYesterdayMeal(meal){
+           const d=new Date(D()+"T12:00:00");d.setDate(d.getDate()-1);
+           const source=keyOf(d),foods=(data.logs[source]?.foods||[]).filter(f=>f.meal===meal);
+           if(!foods.length)return alert("No " + meal + " entries on " + source);
+           if(!confirm("Copy " + foods.length + " items from " + source + "?"))return;
+           const copies=foods.map(f=>({...f,id:crypto.randomUUID()}));
+           if(currentUser){const rows=copies.map(f=>({id:f.id,user_id:currentUser.id,entry_date:D(),meal:f.meal,food_name:f.name,calories:num(f.calories),protein:num(f.protein),carbs:num(f.carbs),fat:num(f.fat)}));const r=await sb.from("food_entries").insert(rows);if(r.error)return alert(r.error.message);}
+           log().foods.push(...copies);render();
         }
         async function removeFood(id) {
            log().foods = log().foods.filter((f) => f.id !== id);
@@ -1103,34 +1090,30 @@
            sb.auth.onAuthStateChange((event, session) => {
               currentUser = session?.user || null;
               updateAccountDisplay();
-              if (event === "PASSWORD_RECOVERY") {
-                 recoveringPassword = true;
-                 closeM("accountModal");
-                 $("resetPasswordModal").classList.add("open");
-                 document.body.style.overflow = "hidden";
-              }
-              if (event === "SIGNED_IN" && currentUser && !recoveringPassword) setTimeout(syncAccountData, 0);
+              if(event==="PASSWORD_RECOVERY") {recoveringPassword=true;$("resetPasswordModal").classList.add("open");}
+              if(event==="SIGNED_IN"&&currentUser&&!recoveringPassword)setTimeout(syncAccountData,0);
            });
-           if (currentUser && !recoveringPassword) await syncAccountData();
-           else if (!currentUser) clearSignedOutView();
+           if(currentUser&&!recoveringPassword)await syncAccountData();
+           else if(!currentUser)clearSignedOutView();
         }
-
-        function clearSignedOutView() {
-           data = norm({theme:data.theme});
-           localStorage.removeItem(KEY);
-           $("accountEmail").value = "";
-           $("accountPassword").value = "";
-           $("date").value = today();
-           render();
-           status(false, "Signed out");
+        function clearSignedOutView(){
+           data=norm({theme:data.theme});localStorage.removeItem(KEY);
+           $("accountEmail").value="";$("accountPassword").value="";$("date").value=today();render();status(false,"Signed out");
         }
-
+        function showTab(tab){
+           const home=tab!=="account";
+           $("homeView").hidden=!home;$("accountView").hidden=home;
+           $("navHome").classList.toggle("active",home);$("navAccount").classList.toggle("active",!home);
+           $("navHome").setAttribute("aria-current",home?"page":"false");$("navAccount").setAttribute("aria-current",home?"false":"page");
+           if(!home)updateAccountDisplay();else charts();
+           window.scrollTo(0,0);
+        }
         function updateAccountDisplay() {
            const button = $("accountButton");
-           if (!currentUser) {
-              $("accountDropdown").hidden = true;
-              button.setAttribute("aria-expanded", "false");
-           }
+           if(!currentUser){$("accountDropdown").hidden=true;button.setAttribute("aria-expanded","false");}
+           $("accountPageStatus").textContent=currentUser?"Signed in as "+currentUser.email:"Not signed in";
+           $("accountPageButton").hidden=!!currentUser;
+           $("accountPageSignOut").hidden=!currentUser;
            if (currentUser) {
               button.textContent = "Account";
               if (!accountLoading) status(true, "Signed in");
@@ -1141,12 +1124,7 @@
         }
 
         function openAccount() {
-           if (currentUser) {
-              const menu = $("accountDropdown");
-              menu.hidden = !menu.hidden;
-              $("accountButton").setAttribute("aria-expanded", String(!menu.hidden));
-              return;
-           }
+           if(currentUser){const menu=$("accountDropdown");menu.hidden=!menu.hidden;$("accountButton").setAttribute("aria-expanded",String(!menu.hidden));return;}
            const signedIn = Boolean(currentUser);
            $("accountTitle").textContent = signedIn ? "Your account" : "Sign in";
            $("accountNote").textContent = signedIn
@@ -1197,28 +1175,20 @@
            await syncAccountData();
         }
 
-        async function forgotPassword() {
-           const email = $("accountEmail").value.trim();
-           if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Enter your email address first.");
-           const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
-           if (error) return alert("Could not request reset: " + error.message);
-           alert("If this email has an account, a password reset link will be sent. Check your inbox and spam folder.");
+        async function forgotPassword(){
+           const email=$("accountEmail").value.trim();if(!email)return alert("Enter your email first.");
+           const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+           alert(error?error.message:"Check your email for a password reset link.");
         }
-        async function updateRecoveredPassword() {
-           if (!recoveringPassword) return alert("Open the recovery link from your email first.");
-           const password = $("newPassword").value;
-           if (password.length < 6) return alert("Use at least 6 characters.");
-           const {error} = await sb.auth.updateUser({password});
-           if (error) return alert("Password update failed: " + error.message);
-           recoveringPassword = false;
-           $("newPassword").value = "";
-           closeM("resetPasswordModal");
-           alert("Password updated successfully.");
-           if (currentUser) await syncAccountData();
+        async function updateRecoveredPassword(){
+           if(!recoveringPassword)return alert("Open your recovery email link first.");
+           const password=$("newPassword").value;if(password.length<6)return alert("Use at least 6 characters.");
+           const {error}=await sb.auth.updateUser({password});if(error)return alert(error.message);
+           recoveringPassword=false;$("newPassword").value="";closeM("resetPasswordModal");alert("Password updated.");
         }
         async function signOut() {
-           $("accountDropdown").hidden = true;
-           $("accountButton").setAttribute("aria-expanded", "false");
+           $("accountDropdown").hidden=true;
+           $("accountButton").setAttribute("aria-expanded","false");
            const { error } = await sb.auth.signOut();
            if (error) return alert(error.message);
            currentUser = null;
@@ -1227,12 +1197,7 @@
            updateAccountDisplay();
         }
 
-        document.addEventListener("click", e => {
-           if (!e.target.closest(".tools")) {
-              $("accountDropdown").hidden = true;
-              $("accountButton").setAttribute("aria-expanded", "false");
-           }
-        });
+        document.addEventListener("click",e=>{if(!e.target.closest(".tools")){$("accountDropdown").hidden=true;$("accountButton").setAttribute("aria-expanded","false");}});
         function shift(x) {
            const d = new Date(D() + "T12:00:00");
            d.setDate(d.getDate() + x);
@@ -1241,8 +1206,8 @@
         }
         function closeM(id) {
            $(id).classList.remove("open");
-           if (id === "foodModal") editingFoodId = null;
-           if (!document.querySelector(".modal-bg.open")) document.body.style.overflow = "";
+           if(id==="foodModal")editingFoodId=null;
+           if(!document.querySelector(".modal-bg.open"))document.body.style.overflow="";
         }
         function outside(e, id) {
            if (e.target.id === id) closeM(id);
