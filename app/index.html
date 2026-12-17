@@ -431,6 +431,12 @@
         .bottom-nav button{min-width:0;padding:10px 4px;font-size:14px}
         #accountView>.card{margin-top:16px}
         .meal-head{flex-wrap:wrap}
+        .ai-food-panel{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+        .ai-food-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+        .ai-food-panel button{padding:9px 12px}
+        #aiFoodChoices{display:grid;gap:7px;margin:10px 0}
+        #aiFoodChoices button{width:100%;text-align:left;white-space:normal;background:var(--card);color:var(--text);border:1px solid var(--line)}
+        #aiFoodChoices button:focus-visible{outline:2px solid var(--blue)}
     </style>
 </head>
 
@@ -541,6 +547,17 @@
                 <option>Dinner</option>
                 <option>Snacks</option>&nbsp;
             </select> <label>Food</label><input id="foodName" placeholder="Chicken breast">
+            <section class="ai-food-panel" aria-label="AI food scanner">
+              <div class="ai-food-head"><strong>📸 AI Food Scanner</strong><button class="secondary" type="button" onclick="$('aiFoodCamera').click()">Take photo</button><button class="secondary" type="button" onclick="$('aiFoodFile').click()">Upload photo</button></div>
+              <input id="aiFoodCamera" type="file" accept="image/*" capture="environment" hidden onchange="analyzeFoodPhoto(event)">
+              <input id="aiFoodFile" type="file" accept="image/*" hidden onchange="analyzeFoodPhoto(event)">
+              <p class="note" id="aiFoodStatus" role="status" aria-live="polite">Take a photo of your meal to estimate calories and macros. Sign in first.</p>
+              <div id="aiFoodResults" hidden>
+                <p class="note" id="aiFoodNotes"></p>
+                <div id="aiFoodChoices"></div>
+                <p class="note">Select a food to fill the fields below, review the portion and nutrition, then tap Add.</p>
+              </div>
+            </section>
             <div class="quick"><button class="secondary" onclick="quick('Oatmeal',150,5,27,3)">&nbsp;Oatmeal</button><button class="secondary" onclick="quick('Chicken breast',165,31,0,4)">&nbsp;Chicken</button><button class="secondary" onclick="quick('Rice',205,4,45,0)">&nbsp;Rice</button><button class="secondary" onclick="quick('Protein shake',160,30,4,2)">&nbsp;Shake</button><button class="secondary" onclick="quick('Eggs (2)',140,12,1,10)">&nbsp;Eggs&nbsp;</button></div><label>Calories</label><input id="foodCalories" type="number"><label>Protein (g)</label><input id="foodProtein" type="number"><label>Carbs (g)</label><input id="foodCarbs" type="number"><label>Fat (g)</label><input id="foodFat" type="number">
             <div class="buttons"><button class="secondary" onclick="closeM('foodModal')">&nbsp;Cancel</button><button class="primary" id="foodSaveButton" onclick="addFood()">Add</button></div>
         </div>
@@ -983,6 +1000,68 @@
            document.body.style.overflow="hidden";
            if (m) $("meal").value = m;
            $("foodModal").classList.add("open");
+        }
+        let aiPhotoBusy = false;
+        async function analyzeFoodPhoto(event) {
+           const file = event.target.files?.[0];
+           event.target.value = "";
+           if (!file || aiPhotoBusy) return;
+           const setMessage = message => $("aiFoodStatus").textContent = message;
+           if (!currentUser) return setMessage("Sign in to FitTrack before using AI Food Scanner.");
+           if (!file.type.startsWith("image/")) return setMessage("Choose a food photograph.");
+           if (file.size > 15 * 1024 * 1024) return setMessage("Photo is too large. Choose one under 15 MB.");
+           aiPhotoBusy = true;
+           $("aiFoodResults").hidden = true;
+           $("aiFoodChoices").replaceChildren();
+           setMessage("Analyzing your food photo...");
+           try {
+              // Resize/compress locally to stay within the Vercel JSON request limit.
+              const bitmap = await createImageBitmap(file);
+              const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+              canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+              canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+              bitmap.close?.();
+              const imageData = canvas.toDataURL("image/jpeg", 0.75).split(",")[1];
+              if (imageData.length > 3_500_000) throw new Error("Compressed image is too large. Try another photo.");
+              const { data: { session }, error: sessionError } = await sb.auth.getSession();
+              if (sessionError || !session?.access_token) throw new Error("Sign in again before scanning.");
+              const response = await fetch("/api/analyze-food", {
+                 method: "POST",
+                 headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.access_token },
+                 body: JSON.stringify({ image: imageData, mimeType: "image/jpeg" })
+              });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || "Analysis failed.");
+              if (!Array.isArray(result.foods) || !result.foods.length) {
+                 setMessage("No recognizable food found. Try a clearer photo or enter food manually.");
+                 return;
+              }
+              $("aiFoodNotes").textContent = result.notes || "Estimates only. Verify portions and ingredients.";
+              result.foods.forEach(food => {
+                 const button = document.createElement("button");
+                 button.type = "button";
+                 const grams = Number(food.estimated_grams) || 0;
+                 button.textContent = `${food.name} (${grams} g est.) · ${food.calories} kcal · P ${food.protein}g / C ${food.carbs}g / F ${food.fat}g`;
+                 button.addEventListener("click", () => {
+                    // The existing Add button handles Supabase saving.
+                    $("foodName").value = food.name + (grams ? ` (~${grams} g)` : "");
+                    $("foodCalories").value = food.calories;
+                    $("foodProtein").value = food.protein;
+                    $("foodCarbs").value = food.carbs;
+                    $("foodFat").value = food.fat;
+                    setMessage("Review and adjust the values, then tap Add.");
+                 });
+                 $("aiFoodChoices").append(button);
+              });
+              $("aiFoodResults").hidden = false;
+              setMessage(`Found ${result.foods.length} food(s). Select one below.`);
+           } catch (error) {
+              setMessage("AI scan failed: " + error.message);
+           } finally {
+              aiPhotoBusy = false;
+           }
         }
         function quick(n, c, p, ca, f) {
            $("foodName").value = n;
