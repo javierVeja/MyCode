@@ -34,7 +34,16 @@ Numbers are estimates for each pictured portion, not per 100 g. Identify distinc
       signal: AbortSignal.timeout(25000)
     });
     const payload = await response.json();
-    if (!response.ok) return res.status(response.status === 429 ? 429 : 502).json({ error: response.status === 429 ? 'Gemini free-tier limit reached. Try later.' : 'Gemini analysis failed. Check model availability and API usage.' });
+    if (!response.ok) {
+  const googleMessage =
+    payload.error?.message || 'Unknown Gemini API error';
+
+  console.error('Gemini API error:', response.status, googleMessage);
+
+  return res.status(response.status === 429 ? 429 : 502).json({
+    error: `Gemini error ${response.status}: ${googleMessage}`
+  });
+}
     const text = payload.candidates?.[0]?.content?.parts?.find(p => typeof p.text === 'string')?.text;
     if (!text) return res.status(502).json({ error: 'Gemini returned no food analysis.' });
     const parsed = JSON.parse(text);
