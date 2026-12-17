@@ -1,15 +1,15 @@
-/* FitTrack upgrades: favorites, recent foods, exact barcode lookup, password visibility.
-   Load AFTER fittrack-usda.js and Fittrack-camera.js. */
+/* FitTrack upgrades: favorites, recent foods, exact barcode lookup, password visibility,
+   and safe modal scrolling. Load after fittrack-usda.js and Fittrack-camera.js. */
 (() => {
   const $ = id => document.getElementById(id);
   const modal = $('foodModal');
   if (!modal || !$('foodName')) return;
   const section = document.createElement('section');
   section.className = 'ft-saved';
-  section.innerHTML = `<div class="ft-tabs"><button type="button" class="secondary" id="ftRecentTab">Recent</button><button type="button" class="secondary" id="ftFavoritesTab">Favorites</button><button type="button" class="secondary" id="ftSaveFavorite">☆ Save current food</button></div><p class="note" id="ftSavedStatus" role="status"></p><div id="ftSavedList"></div>`;
+  section.innerHTML = `<div class="ft-tabs"><button type="button" class="secondary" id="ftRecentTab" aria-expanded="false">Recent</button><button type="button" class="secondary" id="ftFavoritesTab" aria-expanded="false">Favorites</button><button type="button" class="secondary" id="ftSaveFavorite">☆ Save current food</button></div><p class="note" id="ftSavedStatus" role="status" hidden></p><div id="ftSavedList" hidden></div>`;
   modal.querySelector('.fields').insertBefore(section, $('meal').previousElementSibling);
   const style = document.createElement('style');
-  style.textContent = `.ft-saved{border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}.ft-tabs{display:flex;flex-wrap:wrap;gap:6px}.ft-tabs button{padding:8px 10px}.ft-saved-item{display:flex;align-items:center;gap:6px;margin-top:7px}.ft-saved-item>button:first-child{flex:1;min-width:0;text-align:left;background:var(--bg);color:var(--text);border:1px solid var(--line)}.ft-saved-item small{display:block;color:var(--muted)}.ft-password-toggle{margin:8px 0;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--text)}`;
+  style.textContent = `.ft-saved{border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}.ft-tabs{display:flex;flex-wrap:wrap;gap:6px}.ft-tabs button{padding:8px 10px}.ft-saved-item{display:flex;align-items:center;gap:6px;margin-top:7px}.ft-saved-item>button:first-child{flex:1;min-width:0;text-align:left;background:var(--bg);color:var(--text);border:1px solid var(--line)}.ft-saved-item small{display:block;color:var(--muted)}.ft-password-toggle{margin:8px 0;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--text)}#ftSavedList[hidden],#ftSavedStatus[hidden]{display:none!important}.modal-bg.open{overscroll-behavior:contain}.modal-bg .modal{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;max-height:90dvh}`;
   document.head.append(style);
   let tab = null, favorites = [], loadedUser = null;
   const note = s => $('ftSavedStatus').textContent = s;
@@ -17,7 +17,7 @@
   const current = () => ({name:$('foodName').value.trim(),calories:Number($('foodCalories').value)||0,protein:Number($('foodProtein').value)||0,carbs:Number($('foodCarbs').value)||0,fat:Number($('foodFat').value)||0});
   function apply(food) {
     for (const [id,key] of [['foodName','name'],['foodCalories','calories'],['foodProtein','protein'],['foodCarbs','carbs'],['foodFat','fat']]) $(id).value = food[key] ?? '';
-    note('Food selected. Adjust quantities and review nutrition before adding.');
+    note('Food selected. Review nutrition before adding.');
   }
   function recent() {
     if (typeof data === 'undefined') return [];
@@ -30,17 +30,13 @@
     });
     return items.slice(0,20);
   }
-  function render() {
-     if (!tab) {
-    $("ftSavedList").replaceChildren();
-    $("ftSavedList").style.display = "none";
-    $("ftSavedStatus").style.display = "none";
-    return;
-}
-
-$("ftSavedList").style.display = "";
-$("ftSavedStatus").style.display = "";
-    const list=$('ftSavedList');list.replaceChildren();
+  function renderSaved() {
+    const list=$('ftSavedList'), status=$('ftSavedStatus');
+    list.replaceChildren();
+    list.hidden = status.hidden = !tab;
+    $('ftRecentTab').setAttribute('aria-expanded', String(tab==='recent'));
+    $('ftFavoritesTab').setAttribute('aria-expanded', String(tab==='favorites'));
+    if (!tab) return;
     const items=tab==='recent'?recent():favorites;
     note(items.length?'Tap a food to fill the form.':'No '+tab+' foods yet.');
     items.forEach(food => {
@@ -56,46 +52,42 @@ $("ftSavedStatus").style.display = "";
       list.append(row);
     });
   }
-  async function loadFavorites() {
+  async function loadFavorites(force=false) {
     const u=user();
-    if(!u){favorites=[];loadedUser=null;render();return;}
-    if(loadedUser===u.id)return;
+    if(!u){favorites=[];loadedUser=null;renderSaved();return;}
+    if(!force && loadedUser===u.id)return;
     try {
       const result=await sb.from('favorite_foods').select('id,name,calories,protein,carbs,fat').eq('user_id',u.id).order('created_at',{ascending:false});
       if(result.error)throw result.error;
-      favorites=result.data||[];loadedUser=u.id;render();
-    } catch(e) {note('Favorites unavailable: '+e.message+'. Run the provided SQL first.');}
+      favorites=result.data||[];loadedUser=u.id;
+      if(tab==='favorites')renderSaved();
+    } catch(e) {note('Favorites unavailable: '+e.message);}
   }
   async function saveFavorite() {
     const u=user(),food=current();
-    if(!u)return note('Sign in to save favorites.');
-    if(!food.name)return note('Select or enter a food first.');
+    if(!u){tab='favorites';renderSaved();return note('Sign in to save favorites.');}
+    if(!food.name){tab='favorites';renderSaved();return note('Select or enter a food first.');}
     const result=await sb.from('favorite_foods').insert({...food,user_id:u.id}).select('id,name,calories,protein,carbs,fat').single();
-    if(result.error)return note('Could not save favorite: '+result.error.message);
-    favorites.unshift(result.data);tab='favorites';render();
+    if(result.error){tab='favorites';renderSaved();return note('Could not save favorite: '+result.error.message);}
+    favorites.unshift(result.data);loadedUser=u.id;tab='favorites';renderSaved();
   }
   async function removeFavorite(food) {
-    const result=await sb.from('favorite_foods').delete().eq('id',food.id).eq('user_id',user().id);
+    const u=user();if(!u)return;
+    const result=await sb.from('favorite_foods').delete().eq('id',food.id).eq('user_id',u.id);
     if(result.error)return note(result.error.message);
-    favorites=favorites.filter(f=>f.id!==food.id);render();
+    favorites=favorites.filter(f=>f.id!==food.id);renderSaved();
   }
-  $('ftRecentTab').addEventListener('click', () => {
-    tab = tab === 'recent' ? null : 'recent';
-    render();
-});
-
-$('ftFavoritesTab').addEventListener('click', async () => {
-    tab = tab === 'favorites' ? null : 'favorites';
-
-    if (tab === 'favorites') {
-        await loadFavorites();
-    }
-
-    render();
-});
+  $('ftRecentTab').addEventListener('click',()=>{tab=tab==='recent'?null:'recent';renderSaved();});
+  $('ftFavoritesTab').addEventListener('click',async()=>{
+    tab=tab==='favorites'?null:'favorites';renderSaved();
+    if(tab==='favorites')await loadFavorites();
+  });
   $('ftSaveFavorite').addEventListener('click',saveFavorite);
-  new MutationObserver(()=>{if(modal.classList.contains('open')){render();if(tab==='favorites')loadFavorites();}}).observe(modal,{attributes:true,attributeFilter:['class']});
-  // Password toggle uses a label so the user can reveal and re-hide it.
+  // Reset tabs only when Add Food opens/closes, not on every render.
+  new MutationObserver(()=>{
+    tab=null;renderSaved();
+  }).observe(modal,{attributes:true,attributeFilter:['class']});
+
   const password=$('accountPassword');
   if(password){
     const toggle=document.createElement('label');toggle.className='ft-password-toggle';
@@ -106,7 +98,8 @@ $('ftFavoritesTab').addEventListener('click', async () => {
     const accountModal=$('accountModal');
     if(accountModal)new MutationObserver(()=>{if(!accountModal.classList.contains('open')){checkbox.checked=false;password.type='password';}}).observe(accountModal,{attributes:true,attributeFilter:['class']});
   }
-  // Replace camera button handler with exact barcode matching, using html5-qrcode.
+
+  // Preserve the existing exact-match barcode scanner.
   const scan=$('usdaScan'), camera=$('usdaCamera');
   if(scan && camera){
     const replacement=scan.cloneNode(true);scan.replaceWith(replacement);
@@ -122,14 +115,12 @@ $('ftFavoritesTab').addEventListener('click', async () => {
     }
     async function exactLookup(code){
       $('usdaBarcode').value=code;
-      note('Looking up barcode '+code+'...');
       try{
         const response=await fetch('/api/food?barcode='+encodeURIComponent(code));
         const body=await response.json();
         if(!response.ok)throw Error(body.error||'Lookup failed');
         const food=body.foods?.[0];
         if(!food)return note('No exact USDA match. Try searching by product name.');
-        // Select the exact USDA result directly. The endpoint returns nutrients per 100g.
         const grams=Number(food.servingSize)>0 && String(food.servingUnit).toLowerCase()==='g' ? Number(food.servingSize):100;
         apply({name:[food.brand,food.name].filter(Boolean).join(' - '),
           calories:Math.round((food.calories??0)*grams/10)/10,
@@ -156,5 +147,26 @@ $('ftFavoritesTab').addEventListener('click', async () => {
     new MutationObserver(()=>{if(!modal.classList.contains('open'))stopCamera();}).observe(modal,{attributes:true,attributeFilter:['class']});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
   }
-  render();
+
+  // Lock background scroll on iOS while any modal is open, restore on close.
+  let locked=false, savedY=0;
+  function updateScrollLock(){
+    const open=!!document.querySelector('.modal-bg.open');
+    if(open && !locked){
+      savedY=window.scrollY;
+      document.body.style.position='fixed';
+      document.body.style.top=`-${savedY}px`;
+      document.body.style.left='0';
+      document.body.style.right='0';
+      document.body.style.width='100%';
+      locked=true;
+    } else if(!open && locked){
+      document.body.style.position='';document.body.style.top='';
+      document.body.style.left='';document.body.style.right='';document.body.style.width='';
+      locked=false;window.scrollTo(0,savedY);
+    }
+  }
+  const scrollObserver=new MutationObserver(updateScrollLock);
+  document.querySelectorAll('.modal-bg').forEach(el=>scrollObserver.observe(el,{attributes:true,attributeFilter:['class']}));
+  renderSaved();updateScrollLock();
 })();
