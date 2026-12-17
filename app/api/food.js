@@ -13,7 +13,67 @@ module.exports = async function handler(req, res) {
     if (!response.ok) throw new Error('USDA status ' + response.status);
     const json = await response.json();
     const normalized = v => String(v || '').replace(/^0+/,'');
-    const matches = barcode ? (json.foods || []).filter(f => f.gtinUpc && normalized(f.gtinUpc) === normalized(barcode)) : (json.foods || []);
+    let matches = barcode
+   ? (json.foods || []).filter(
+        f =>
+           f.gtinUpc &&
+           normalized(f.gtinUpc) === normalized(barcode)
+     )
+   : (json.foods || []);
+
+if (barcode && matches.length === 0) {
+   try {
+      const offResponse = await fetch(
+         `https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(barcode)}?fields=code,product_name,brands,nutriments,serving_quantity,serving_size`,
+         {
+            headers: {
+               "User-Agent": "FitTrackPro/1.0 (https://mycode-app.vercel.app)"
+            }
+         }
+      );
+
+      if (offResponse.ok) {
+         const offData = await offResponse.json();
+         const product = offData.product;
+
+         if (product?.product_name) {
+            const nutrients = product.nutriments || {};
+
+            const numberOrNull = (value) => {
+               if (value === null || value === undefined || value === "") {
+                  return null;
+               }
+
+               const n = Number(value);
+               return Number.isFinite(n) ? n : null;
+            };
+
+            const food = {
+               fdcId: null,
+               name: product.product_name,
+               brand: product.brands || "",
+               barcode: product.code || barcode,
+               servingSize: numberOrNull(product.serving_quantity),
+               servingUnit: "g",
+               servingDescription: product.serving_size || "",
+               calories: numberOrNull(nutrients["energy-kcal_100g"]),
+               protein: numberOrNull(nutrients.proteins_100g),
+               carbs: numberOrNull(nutrients.carbohydrates_100g),
+               fat: numberOrNull(nutrients.fat_100g),
+               source: "Open Food Facts"
+            };
+
+            return res.status(200).json({
+               query: barcode,
+               count: 1,
+               foods: [food]
+            });
+         }
+      }
+   } catch (error) {
+      console.error("Open Food Facts lookup failed:", error);
+   }
+}
     const foods = matches.map(food => {
       const nutrient = (ids, names) => {
         const n = (food.foodNutrients || []).find(x => ids.includes(Number(x.nutrientId)) || names.includes((x.nutrientName || '').toLowerCase()));
