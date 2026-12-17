@@ -743,6 +743,7 @@
               const day = (next.activity[workout.entry_date] ??= { steps: 0, burned: 0, sleep: 0, workouts: [] });
               day.workouts.push({ id: workout.id, name: workout.workout_type, min: num(workout.duration_minutes), kcal: num(workout.calories) });
            });
+           if (!currentUser || currentUser.id !== userId) return;
            data = next;
            save();
            applyTheme();
@@ -1111,6 +1112,17 @@
               if (event === "SIGNED_IN" && currentUser && !recoveringPassword) setTimeout(syncAccountData, 0);
            });
            if (currentUser && !recoveringPassword) await syncAccountData();
+           else if (!currentUser) clearSignedOutView();
+        }
+
+        function clearSignedOutView() {
+           data = norm({theme:data.theme});
+           localStorage.removeItem(KEY);
+           $("accountEmail").value = "";
+           $("accountPassword").value = "";
+           $("date").value = today();
+           render();
+           status(false, "Signed out");
         }
 
         function updateAccountDisplay() {
@@ -1211,6 +1223,7 @@
            if (error) return alert(error.message);
            currentUser = null;
            closeM("accountModal");
+           clearSignedOutView();
            updateAccountDisplay();
         }
 
