@@ -427,6 +427,8 @@
         .bottom-nav button{flex:1;max-width:240px;background:transparent;color:var(--muted)}
         .bottom-nav button.active{background:var(--glow);color:var(--blue)}
         #accountView{max-width:640px;margin:20px auto 0}
+        #progressView{max-width:960px;margin:auto}
+        .bottom-nav button{min-width:0;padding:10px 4px;font-size:14px}
         #accountView>.card{margin-top:16px}
         .meal-head{flex-wrap:wrap}
     </style>
@@ -517,6 +519,12 @@
             </div>
         </section>
         </div>
+<section id="progressView" hidden aria-label="Progress dashboard">
+  <div class="title" style="margin:20px 0 12px"><h2>Progress</h2><label>Period <select id="progressPeriod" onchange="renderProgress()"><option value="30">30 days</option><option value="90">90 days</option></select></label></div>
+  <section class="grid" id="progressStats" aria-live="polite"></section>
+  <section class="card" style="margin-top:18px"><h2>Weight trend</h2><p class="note">Daily weigh-ins and rolling 7-day average, in pounds.</p><div class="chart"><canvas id="progressWeightChart"></canvas></div><p class="note" id="progressWeightNote"></p></section>
+  <section class="card" style="margin-top:18px"><h2>Nutrition averages</h2><div id="progressNutrition"></div></section>
+</section>
         <div id="accountView" hidden>
           <section class="card"><h2>My Account</h2><p class="muted" id="accountPageStatus">Not signed in</p><div class="buttons"><button class="secondary" type="button" id="accountPageButton" onclick="openAccount()">Sign in</button><button class="secondary" type="button" id="accountPageSignOut" onclick="signOut()" hidden>Sign out</button></div></section>
                 <section class="card fields">
@@ -525,7 +533,7 @@
                 </section>
         </div>
     </div>
-    <nav class="bottom-nav" aria-label="Main navigation"><button type="button" id="navHome" class="active" aria-current="page" onclick="showTab('home')">⌂ Home</button><button type="button" id="navAccount" onclick="showTab('account')">◯ Account</button></nav>
+    <nav class="bottom-nav" aria-label="Main navigation"><button type="button" id="navHome" class="active" aria-current="page" onclick="showTab('home')">⌂ Home</button><button type="button" id="navProgress" onclick="showTab('progress')">↗ Progress</button><button type="button" id="navAccount" onclick="showTab('account')">◯ Account</button></nav>
     <div id="foodModal" class="modal-bg" onclick="outside(event,'foodModal')">
         <div class="modal fields">
             <h2 id="foodModalTitle">Add food</h2><label>Meal</label><select id="meal">&nbsp;<option>Breakfast</option>
@@ -893,6 +901,7 @@
               if (document.activeElement !== $(i)) $(i).value = g[k];
            });
            charts();
+           if(!$("progressView").hidden)requestAnimationFrame(renderProgress);
            save();
         }
         function renderActivity(eaten) {
@@ -1101,12 +1110,45 @@
            $("accountEmail").value="";$("accountPassword").value="";$("date").value=today();render();status(false,"Signed out");
         }
         function showTab(tab){
-           const home=tab!=="account";
-           $("homeView").hidden=!home;$("accountView").hidden=home;
-           $("navHome").classList.toggle("active",home);$("navAccount").classList.toggle("active",!home);
-           $("navHome").setAttribute("aria-current",home?"page":"false");$("navAccount").setAttribute("aria-current",home?"false":"page");
-           if(!home)updateAccountDisplay();else charts();
+           const home=tab==="home", progress=tab==="progress";
+           $("homeView").hidden=!home;
+           $("progressView").hidden=!progress;
+           $("accountView").hidden=home||progress;
+           for(const [id,active] of [["navHome",home],["navProgress",progress],["navAccount",!home&&!progress]]){
+              $(id).classList.toggle("active",active);
+              $(id).setAttribute("aria-current",active?"page":"false");
+           }
+           if(progress)requestAnimationFrame(renderProgress);
+           else if(home)requestAnimationFrame(charts);
+           else updateAccountDisplay();
            window.scrollTo(0,0);
+        }
+        function renderProgress(){
+           if($("progressView").hidden)return;
+           const count=Number($("progressPeriod").value)===90?90:30;
+           const dates=[];
+           for(let i=count-1;i>=0;i--){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-i);dates.push(keyOf(d));}
+           const weight=dates.map(d=>Number.isFinite(Number(data.weights[d]))&&data.weights[d]!=null?Number(data.weights[d]):null);
+           const moving=weight.map((_,i)=>{
+              const a=weight.slice(Math.max(0,i-6),i+1).filter(v=>v!=null&&v>0);
+              return a.length? a.reduce((x,y)=>x+y,0)/a.length:null;
+           });
+           const valid=weight.filter(v=>v!=null&&v>0);
+           const current=valid.length?valid[valid.length-1]:null;
+           const average=moving[moving.length-1];
+           const recent=weight.slice(-7).filter(v=>v!=null&&v>0);
+           const prior=weight.slice(-14,-7).filter(v=>v!=null&&v>0);
+           const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+           const change=recent.length&&prior.length?mean(recent)-mean(prior):null;
+           const logged=dates.filter(d=>(data.logs[d]?.foods||[]).length);
+           const sum=logged.reduce((a,d)=>{const t=totals(d);a.cal+=t.calories;a.pro+=t.protein;return a;},{cal:0,pro:0});
+           const fmt=(v,d=1)=>v==null?'—':v.toFixed(d);
+           const stats=[['Latest weight',current==null?'—':fmt(current)+' lb'],['7-day average',average==null?'—':fmt(average)+' lb'],['Weekly change',change==null?'—':(change>=0?'+':'')+fmt(change)+' lb'],['Weigh-ins',String(valid.length)+' / '+count]];
+           $("progressStats").replaceChildren(...stats.map(([label,value])=>{const card=document.createElement('div');card.className='card';const h=document.createElement('h3');h.textContent=label;const b=document.createElement('div');b.className='big';b.textContent=value;card.append(h,b);return card;}));
+           $("progressNutrition").textContent=logged.length?`Across ${logged.length} logged day(s): ${Math.round(sum.cal/logged.length)} calories/day, ${Math.round(sum.pro/logged.length)} g protein/day. Days meeting calorie goal: ${logged.filter(d=>totals(d).calories>=data.goals.calories).length}.`:'No logged food days in this period.';
+           $("progressWeightNote").textContent=valid.length?'Based on recorded weigh-ins. Missing days are not treated as zero.':'Log your weight on Home to see your trend.';
+           const labels=dates.map((d,i)=>i%Math.max(1,Math.floor(count/6))===0?d.slice(5):'');
+           line('progressWeightChart',labels,moving,{color:'#af52de',min:valid.length?Math.floor(Math.min(...valid)-2):0,max:valid.length?Math.ceil(Math.max(...valid)+2):100});
         }
         function updateAccountDisplay() {
            const button = $("accountButton");
