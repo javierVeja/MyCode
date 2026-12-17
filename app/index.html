@@ -1115,9 +1115,11 @@
            $("accountPageButton").hidden=!!currentUser;
            $("accountPageSignOut").hidden=!currentUser;
            if (currentUser) {
+              button.hidden = true;
               button.textContent = "Account";
               if (!accountLoading) status(true, "Signed in");
            } else {
+              button.hidden = false;
               button.textContent = "Sign in";
               status(false, "Local only");
            }
