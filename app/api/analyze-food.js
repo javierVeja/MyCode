@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     const prompt = `Analyze the photograph for visible food. Return ONLY JSON with this structure:
 {"foods":[{"name":"string","estimated_grams":number,"calories":number,"protein":number,"carbs":number,"fat":number}],"notes":"string"}.
 Numbers are estimates for each pictured portion, not per 100 g. Identify distinct foods; do not invent invisible ingredients. If uncertain, say so in notes. If there is no recognizable food, return an empty foods array. No markdown.`;
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
