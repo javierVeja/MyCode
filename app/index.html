@@ -104,7 +104,8 @@
             color: var(--muted);
         }
 
-        .tools {
+        #accountDropdown:not([hidden]) {display:block;position:absolute;right:0;top:100%;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--shadow)}
+        .tools {position:relative;
             display: flex;
             gap: 8px;
             align-items: center;
@@ -432,7 +433,7 @@
                 <p class="muted" id="hello">Nutrition, weight, activity and weekly trends</p>
             </div>
             <div class="tools">
-                <div class="chip muted"><span class="dot" id="dot"></span><span id="sync">Local only</span></div><button class="secondary" id="accountButton" onclick="openAccount()">&nbsp;Sign in&nbsp;</button> <button class="secondary" onclick="theme()">Theme</button>
+                <div class="chip muted"><span class="dot" id="dot"></span><span id="sync">Local only</span></div><button class="secondary" id="accountButton" onclick="openAccount()" aria-haspopup="true" aria-expanded="false">&nbsp;Sign in&nbsp;</button><div id="accountDropdown" hidden><button class="secondary" type="button" onclick="signOut()">Sign out</button></div> <button class="secondary" onclick="theme()">Theme</button>
             </div>
         </div>
         <div class="datebar"><button class="secondary" onclick="shift(-1)">&lsaquo;</button>&nbsp;<input id="date" type="date" onchange="render()"> <button class="secondary" onclick="shift(1)">&rsaquo;</button> <button class="secondary" onclick="$('date').value=today();render()">&nbsp;Today&nbsp;</button></div>
@@ -1114,6 +1115,10 @@
 
         function updateAccountDisplay() {
            const button = $("accountButton");
+           if (!currentUser) {
+              $("accountDropdown").hidden = true;
+              button.setAttribute("aria-expanded", "false");
+           }
            if (currentUser) {
               button.textContent = "Account";
               if (!accountLoading) status(true, "Signed in");
@@ -1124,6 +1129,12 @@
         }
 
         function openAccount() {
+           if (currentUser) {
+              const menu = $("accountDropdown");
+              menu.hidden = !menu.hidden;
+              $("accountButton").setAttribute("aria-expanded", String(!menu.hidden));
+              return;
+           }
            const signedIn = Boolean(currentUser);
            $("accountTitle").textContent = signedIn ? "Your account" : "Sign in";
            $("accountNote").textContent = signedIn
@@ -1194,6 +1205,8 @@
            if (currentUser) await syncAccountData();
         }
         async function signOut() {
+           $("accountDropdown").hidden = true;
+           $("accountButton").setAttribute("aria-expanded", "false");
            const { error } = await sb.auth.signOut();
            if (error) return alert(error.message);
            currentUser = null;
@@ -1201,6 +1214,12 @@
            updateAccountDisplay();
         }
 
+        document.addEventListener("click", e => {
+           if (!e.target.closest(".tools")) {
+              $("accountDropdown").hidden = true;
+              $("accountButton").setAttribute("aria-expanded", "false");
+           }
+        });
         function shift(x) {
            const d = new Date(D() + "T12:00:00");
            d.setDate(d.getDate() + x);
