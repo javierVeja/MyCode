@@ -3,7 +3,7 @@ const SUPABASE_URL = 'https://jivmgdowkdycqevlwbpa.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_pAgAdBWzXLZ3VIJ2iKNuXg_6vRmQXws';
 const BASE = 'https://personal.connectapi.garmin.com';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const key = process.env.GARMIN_API_KEY;
@@ -81,3 +81,5 @@ const accessToken = tokenBody.access_token || tokenBody.accessToken;
     return res.status(502).json({ error: 'Garmin request failed or timed out.' });
   }
 }
+
+module.exports = handler;
