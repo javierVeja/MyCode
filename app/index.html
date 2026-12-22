@@ -487,10 +487,12 @@
                 <div class="stat"><span>Eaten</span><strong id="eaten">0</strong></div>
                 <div class="stat"><span>Net (eaten &minus; burned)</span><strong id="net">0</strong></div>
             </div>
+            <div class="buttons"><button type="button" class="secondary" id="wellnessSyncButton" onclick="syncGarminWellness(D(),false)">⌚ Sync workouts &amp; sleep</button><span id="wellnessStatus" class="note" role="status" aria-live="polite"></span></div>
+            <div class="stat" style="margin-top:12px"><span>Garmin sleep (selected date)</span><strong id="garminSleepTotal">--</strong><p class="note" id="garminSleepStages" style="margin:6px 0 0">Sync Garmin to view sleep stages.</p></div>
             <h3 style="margin: 18px 0 0;">Workouts</h3>
             <div id="workouts"><br></div>
             <div class="wk"><input id="wName" placeholder="Run, gym, cycling…"><input id="wMin" type="number" placeholder="Minutes"><input id="wKcal" type="number" placeholder="Calories"><button class="primary" onclick="addWorkout()">Add</button></div>
-            <p class="note">Active calories = steps &times; 0.04 plus workouts. Total burned = your base metabolism (set in goals) plus active calories, unless you enter an exact total from your watch via &ldquo;Log totals&rdquo;.</p>
+            <p class="note">When Garmin totals are available, Garmin active calories replace FitTrack estimates to avoid double-counting. Otherwise, active calories = steps &times; 0.04 plus workouts. Total burned = your base metabolism (set in goals) plus active calories, unless you enter an exact total from your watch via &ldquo;Log totals&rdquo;.</p>
         </section>
         <div class="main">
             <section class="card">
@@ -927,6 +929,7 @@
            }).join("");
            renderWeight();
            renderActivity(t.calories);
+           renderGarminSleep();
            [
               ["gCalories", "calories"],
               ["gProtein", "protein"],
@@ -1081,7 +1084,7 @@
               $("garminPreview").hidden = true;
               // Existing save method updates Supabase first, then local data.
               await saveGarminPreview();
-              if (!garminPending) garminAutoLast = Date.now();
+              if (!garminPending) { garminAutoLast = Date.now(); await syncGarminWellness(today(), true); }
            } catch (error) {
               console.error("Garmin automatic sync failed:", error.message);
            } finally {
@@ -1094,6 +1097,99 @@
         setInterval(autoSyncGarmin, 30 * 60 * 1000);
         document.addEventListener("visibilitychange", () => { if (!document.hidden) autoSyncGarmin(); });
         window.addEventListener("focus", autoSyncGarmin);
+
+
+        // Workouts use stable UUIDs derived from Garmin activity IDs for duplicate protection.
+        function garminWorkoutUUID(id) {
+           const n = BigInt(String(id));
+           if (n <= 0n || n > 0xffffffffffffn) throw new Error("Invalid Garmin activity ID.");
+           return "00000000-0000-4000-8000-" + n.toString(16).padStart(12,"0");
+        }
+        function garminSleepKey(date) {
+           return "fittrack-garmin-sleep:" + (currentUser?.id || "signedout") + ":" + date;
+        }
+        function renderGarminSleep() {
+           const h = act().sleep;
+           $("garminSleepTotal").textContent = h > 0 ? h.toFixed(1) + " hours" : "--";
+           let record = null;
+           try { record = JSON.parse(localStorage.getItem(garminSleepKey(D())) || "null"); } catch {}
+           $("garminSleepStages").textContent = record
+              ? `Deep ${record.deep}m · Light ${record.light}m · REM ${record.rem}m · Awake ${record.awake}m`
+              : "Sync Garmin to view sleep stages.";
+        }
+        let wellnessBusy = false;
+        async function syncGarminWellness(date = D(), quiet = false) {
+           if (wellnessBusy || !currentUser) return;
+           wellnessBusy = true;
+           const button = $("wellnessSyncButton");
+           button.disabled = true;
+           const message = text => { if (!quiet) $("wellnessStatus").textContent = text; };
+           message("Loading Garmin workouts and sleep...");
+           try {
+              const userId = currentUser.id;
+              const { data: { session } } = await sb.auth.getSession();
+              if (!session?.access_token) throw new Error("Sign in to FitTrack first.");
+              const response = await fetch("/api/garmin-workouts-sleep", {
+                 method: "POST",
+                 headers: { "Content-Type":"application/json", Authorization:"Bearer " + session.access_token },
+                 body: JSON.stringify({ date })
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok) throw new Error(result.error || "Garmin request failed.");
+              if (userId !== currentUser?.id) return;
+              let added = 0, slept = false;
+              if (result.workouts?.httpStatus === 200 && Array.isArray(result.workouts.data)) {
+                 for (const w of result.workouts.data) {
+                    const id = garminWorkoutUUID(w.activityId);
+                    const exists = await sb.from("workouts").select("id").eq("id",id).eq("user_id",userId).limit(1);
+                    if (exists.error) throw exists.error;
+                    if (exists.data?.length) continue;
+                    const name = String(w.activityName || w.activityType?.typeKey || "Garmin workout").slice(0,100);
+                    const minutes = Math.max(0,Math.round(Number(w.duration || 0)/60));
+                    const kcal = Math.max(0,Math.round(Number(w.calories || 0)));
+                    if (!Number.isFinite(minutes) || !Number.isFinite(kcal)) continue;
+                    const saved = await sb.from("workouts").insert({id,user_id:userId,entry_date:date,workout_type:name,duration_minutes:minutes,calories:kcal});
+                    if (saved.error) {
+                       if (saved.error.code === "23505") continue;
+                       throw saved.error;
+                    }
+                    const a = data.activity[date] || {steps:0,burned:0,sleep:0,workouts:[]};
+                    a.workouts ||= [];
+                    if (!a.workouts.some(x => x.id === id)) a.workouts.push({id,name,min:minutes,kcal});
+                    data.activity[date] = a;
+                    added++;
+                 }
+              }
+              const sleep = result.sleep?.httpStatus === 200 ? result.sleep.data : null;
+              if (sleep && sleep.calendarDate === date && Number.isFinite(Number(sleep.sleepTimeSeconds))) {
+                 const hours = Math.round(Number(sleep.sleepTimeSeconds)/360)/10;
+                 if (hours >= 0 && hours <= 24) {
+                    const existing = await sb.from("activity_entries").select("id").eq("user_id",userId).eq("entry_date",date).limit(1);
+                    if (existing.error) throw existing.error;
+                    const a = data.activity[date] || {steps:0,burned:0,sleep:0,workouts:[]};
+                    const save = existing.data?.length
+                       ? sb.from("activity_entries").update({sleep_hours:hours}).eq("id",existing.data[0].id).eq("user_id",userId)
+                       : sb.from("activity_entries").insert({user_id:userId,entry_date:date,steps:num(a.steps),total_calories:num(a.burned),active_calories:burn(date).active,sleep_hours:hours});
+                    const stored = await save;
+                    if (stored.error) throw stored.error;
+                    a.sleep = hours;
+                    data.activity[date] = a;
+                    localStorage.setItem(garminSleepKey(date),JSON.stringify({
+                       deep:Math.round(num(sleep.deepSleepSeconds)/60),
+                       light:Math.round(num(sleep.lightSleepSeconds)/60),
+                       rem:Math.round(num(sleep.remSleepSeconds)/60),
+                       awake:Math.round(num(sleep.awakeSleepSeconds)/60)
+                    }));
+                    slept = true;
+                 }
+              }
+              if (date === D()) render(); else save();
+              message(`${added} new workout(s); sleep ${slept ? "updated" : "not available"}.`);
+           } catch (error) {
+              console.error("Garmin workout/sleep sync:",error.message);
+              message("Sync failed: " + error.message);
+           } finally { wellnessBusy = false; button.disabled = false; }
+        }
 
         function openActivity() {
            const a = act();
