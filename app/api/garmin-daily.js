@@ -27,8 +27,25 @@ export default async function handler(req, res) {
       method: 'POST', headers: { Authorization: `ApiKey ${key}` }, signal: AbortSignal.timeout(15000)
     });
     if (!tokenResponse.ok) return res.status(502).json({ error: `Garmin token HTTP ${tokenResponse.status}` });
-    const tokenBody = await tokenResponse.json();
-    const accessToken = tokenBody.access_token || tokenBody.accessToken;
+    const rawTokenResponse = await tokenResponse.text();
+
+let tokenBody;
+
+try {
+  tokenBody = JSON.parse(rawTokenResponse);
+} catch (error) {
+  console.error(
+    "Garmin token response was not valid JSON.",
+    "HTTP status:", tokenResponse.status,
+    "Content-Type:", tokenResponse.headers.get("content-type")
+  );
+
+  return res.status(502).json({
+    error: "Garmin returned an unexpected token response format."
+  });
+}
+
+const accessToken = tokenBody.access_token || tokenBody.accessToken;
     if (!accessToken) return res.status(502).json({ error: 'Garmin token response format not recognized.' });
     const get = async (path) => {
       const response = await fetch(BASE + path, {
