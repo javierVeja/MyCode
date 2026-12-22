@@ -28,6 +28,22 @@ export default async function handler(req, res) {
     });
     if (!tokenResponse.ok) return res.status(502).json({ error: `Garmin token HTTP ${tokenResponse.status}` });
     const rawTokenResponse = await tokenResponse.text();
+const contentType = tokenResponse.headers.get("content-type") || "";
+
+let accessToken;
+
+if (contentType.includes("application/json")) {
+  const tokenBody = JSON.parse(rawTokenResponse);
+  accessToken = tokenBody.access_token || tokenBody.accessToken;
+} else {
+  accessToken = rawTokenResponse.trim();
+}
+
+if (!accessToken) {
+  return res.status(502).json({
+    error: "Garmin returned an empty access token."
+  });
+}
 
 let tokenBody;
 
