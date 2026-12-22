@@ -45,7 +45,7 @@ async function handler(req, res) {
     };
     // These Garmin Personal API routes are documented; query parameters still need live validation.
     const [workouts, sleep] = await Promise.all([
-      get(`/wellnessactivity-service/activity/summary/range/${date}/${date}`),
+      get(`/activitylist-service/activities/search/activities?startDate=${date}&endDate=${date}&limit=100`),
       get(`/sleep-service/sleep/dailySleep?date=${date}`)
 
     ]);
