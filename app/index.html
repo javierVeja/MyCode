@@ -474,7 +474,7 @@
             <div class="title">
                 <h2>Steps &amp; calories burned</h2><button class="secondary" onclick="openActivity()">&nbsp;Log totals&nbsp;</button>
             </div>
-            <div class="buttons" style="margin:8px 0 12px"><button class="secondary" type="button" id="garminSyncButton" onclick="previewGarmin()">⌚ Sync Garmin</button><span class="note" id="garminStatus" role="status" aria-live="polite">Review Garmin values before saving.</span></div>
+            <div class="buttons" style="margin:8px 0 12px"><button class="secondary" type="button" id="garminSyncButton" onclick="previewGarmin()">⌚ Sync Garmin</button><label class="note" style="display:flex;align-items:center;gap:5px"><input id="garminAuto" type="checkbox" onchange="toggleGarminAuto()"> Auto-sync while open</label><span class="note" id="garminStatus" role="status" aria-live="polite">Review Garmin values before saving.</span></div>
             <div class="ai-food-panel" id="garminPreview" hidden><strong>Garmin preview</strong><p id="garminPreviewText" class="note"></p><div class="buttons"><button type="button" class="primary" onclick="saveGarminPreview()">Save to FitTrack</button><button type="button" class="secondary" onclick="cancelGarminPreview()">Cancel</button></div></div>
             <div class="big"><span id="steps">0</span> <small>/ <span id="stepGoal">10,000</span> steps</small></div>
             <div class="bar">
@@ -818,6 +818,7 @@
               alert("FitTrack signed in, but cloud sync failed: " + error.message);
            } finally {
               accountLoading = false;
+              setTimeout(autoSyncGarmin, 0);
            }
         }
 
@@ -1056,6 +1057,43 @@
            $("garminStatus").textContent = "Garmin saved for " + p.date;
            render();
         }
+
+
+        // Optional foreground-only auto-sync. No background job or privileged key.
+        let garminAutoBusy = false;
+        let garminAutoLast = 0;
+        function toggleGarminAuto() {
+           const enabled = $("garminAuto").checked;
+           localStorage.setItem("fittrack-garmin-auto", enabled ? "yes" : "no");
+           $("garminStatus").textContent = enabled
+              ? "Auto-sync enabled while FitTrack is open (every 30 minutes)."
+              : "Auto-sync disabled.";
+           if (enabled) autoSyncGarmin();
+        }
+        async function autoSyncGarmin() {
+           if (garminAutoBusy || !$("garminAuto").checked || document.hidden ||
+               !currentUser || accountLoading || D() !== today() || garminPending) return;
+           if (Date.now() - garminAutoLast < 30 * 60 * 1000) return;
+           garminAutoBusy = true;
+           try {
+              await previewGarmin();
+              if (!garminPending || garminPending.date !== today()) return;
+              $("garminPreview").hidden = true;
+              // Existing save method updates Supabase first, then local data.
+              await saveGarminPreview();
+              if (!garminPending) garminAutoLast = Date.now();
+           } catch (error) {
+              console.error("Garmin automatic sync failed:", error.message);
+           } finally {
+              $("garminPreview").hidden = true;
+              garminPending = null;
+              garminAutoBusy = false;
+           }
+        }
+        $("garminAuto").checked = localStorage.getItem("fittrack-garmin-auto") === "yes";
+        setInterval(autoSyncGarmin, 30 * 60 * 1000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) autoSyncGarmin(); });
+        window.addEventListener("focus", autoSyncGarmin);
 
         function openActivity() {
            const a = act();
@@ -1391,6 +1429,8 @@
            recoveringPassword=false;$("newPassword").value="";closeM("resetPasswordModal");alert("Password updated.");
         }
         async function signOut() {
+           $("garminAuto").checked = false;
+           localStorage.removeItem("fittrack-garmin-auto");
            $("accountDropdown").hidden=true;
            $("accountButton").setAttribute("aria-expanded","false");
            const { error } = await sb.auth.signOut();
