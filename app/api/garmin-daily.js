@@ -1,4 +1,4 @@
-// Deploy as app/api/garmin-daily.js. Read-only diagnostic; does not update Supabase.
+// Read-only Garmin Personal API test. Deploy as app/api/garmin-daily.js.
 const SUPABASE_URL = 'https://jivmgdowkdycqevlwbpa.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_pAgAdBWzXLZ3VIJ2iKNuXg_6vRmQXws';
 const BASE = 'https://personal.connectapi.garmin.com';
@@ -23,62 +23,41 @@ async function handler(req, res) {
     if (!auth.ok) return res.status(401).json({ error: 'FitTrack session expired.' });
     const user = await auth.json();
     if (user.email?.toLowerCase() !== owner) return res.status(403).json({ error: 'Not the Garmin account owner.' });
+
     const tokenResponse = await fetch(`${BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
       method: 'POST', headers: { Authorization: `ApiKey ${key}` }, signal: AbortSignal.timeout(15000)
     });
     if (!tokenResponse.ok) return res.status(502).json({ error: `Garmin token HTTP ${tokenResponse.status}` });
-    const rawTokenResponse = await tokenResponse.text();
-const contentType = tokenResponse.headers.get("content-type") || "";
+    const raw = (await tokenResponse.text()).trim();
+    const contentType = tokenResponse.headers.get('content-type') || '';
+    let accessToken;
+    if (contentType.includes('json') || raw.startsWith('{')) {
+      let parsed;
+      try { parsed = JSON.parse(raw); }
+      catch { return res.status(502).json({ error: 'Invalid Garmin token response.' }); }
+      accessToken = parsed.access_token || parsed.accessToken;
+    } else {
+      accessToken = raw;
+    }
+    if (!accessToken || /\s/.test(accessToken)) return res.status(502).json({ error: 'Garmin token response was empty or invalid.' });
 
-let accessToken;
-
-if (contentType.includes("application/json")) {
-  const tokenBody = JSON.parse(rawTokenResponse);
-  accessToken = tokenBody.access_token || tokenBody.accessToken;
-} else {
-  accessToken = rawTokenResponse.trim();
-}
-
-if (!accessToken) {
-  return res.status(502).json({
-    error: "Garmin returned an empty access token."
-  });
-}
-
-let tokenBody;
-
-try {
-  tokenBody = JSON.parse(rawTokenResponse);
-} catch (error) {
-  console.error(
-    "Garmin token response was not valid JSON.",
-    "HTTP status:", tokenResponse.status,
-    "Content-Type:", tokenResponse.headers.get("content-type")
-  );
-
-  return res.status(502).json({
-    error: "Garmin returned an unexpected token response format."
-  });
-}
-
-    if (!accessToken) return res.status(502).json({ error: 'Garmin token response format not recognized.' });
     const get = async (path) => {
       const response = await fetch(BASE + path, {
         headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) return { httpStatus: response.status };
-      return { httpStatus: response.status, data: await response.json() };
+      const body = await response.text();
+      try { return { httpStatus: response.status, data: JSON.parse(body) }; }
+      catch { return { httpStatus: response.status, error: 'Garmin returned non-JSON daily data.' }; }
     };
     const [steps, summary] = await Promise.all([
       get(`/usersummary-service/stats/steps/daily/${date}/${date}`),
       get(`/usersummary-service/usersummary/daily?calendarDate=${date}`)
     ]);
-    // Return only requested health data, not credentials or tokens.
     return res.status(200).json({ date, steps, summary });
   } catch (e) {
     console.error('Garmin daily test failed:', e.name);
     return res.status(502).json({ error: 'Garmin request failed or timed out.' });
   }
 }
-
 module.exports = handler;
