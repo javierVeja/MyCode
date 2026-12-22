@@ -1,4 +1,4 @@
-sxa// Deploy as app/api/garmin-workouts-sleep.js. Read-only, owner-restricted preview.
+// Deploy as app/api/garmin-workouts-sleep.js. Read-only, owner-restricted preview.
 const SUPABASE_URL = 'https://jivmgdowkdycqevlwbpa.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_pAgAdBWzXLZ3VIJ2iKNuXg_6vRmQXws';
 const BASE = 'https://personal.connectapi.garmin.com';
