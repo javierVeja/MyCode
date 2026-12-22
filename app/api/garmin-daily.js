@@ -61,7 +61,6 @@ try {
   });
 }
 
-const accessToken = tokenBody.access_token || tokenBody.accessToken;
     if (!accessToken) return res.status(502).json({ error: 'Garmin token response format not recognized.' });
     const get = async (path) => {
       const response = await fetch(BASE + path, {
